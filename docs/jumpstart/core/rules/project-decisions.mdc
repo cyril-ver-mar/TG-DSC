@@ -1,0 +1,13 @@
+---
+description: Product decisions live in docs/DECISIONS.md — update when choices lock
+alwaysApply: true
+---
+
+# Project decisions
+
+Full text: `docs/DECISIONS.md`.
+
+- When the user locks a requirement, update DECISIONS (and this rule only if it changes how code must be written).
+- If a new request contradicts DECISIONS, stop and ask.
+- Do not invent product rules — ask.
+- Profile-specific rules (architecture, plots, site) live in their own `.cursor/rules/` files.

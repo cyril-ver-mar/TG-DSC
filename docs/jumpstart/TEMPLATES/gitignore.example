@@ -1,0 +1,22 @@
+.DS_Store
+.idea/
+venv/
+.venv/
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+# Clarify with user (playbook 06) before finalizing:
+# data/
+# exports/
+# *.db
+# vendor/
+*.log
+.ipynb_checkpoints/
+
+# Standalone build output (playbook 13 — customize AppDir name)
+standalone/
+dist/
+
+# Lean GitHub source (playbook 14 — optional if kit stays in repo)
+.cursor/
+docs/jumpstart/

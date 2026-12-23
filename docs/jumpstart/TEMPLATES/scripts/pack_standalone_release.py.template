@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Zip standalone folder for GitHub Release — customize CONFIG, copy to scripts/pack_standalone_release.py."""
+
+from __future__ import annotations
+
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# --- CONFIG ---------------------------------------------------------
+APP_DIR_NAME = "My-App"
+ZIP_BASENAME = "My-App-standalone"  # → dist/My-App-standalone-{VERSION}.zip
+# --------------------------------------------------------------------
+
+STANDALONE = ROOT / "standalone" / APP_DIR_NAME
+DIST = ROOT / "dist"
+
+
+def _version() -> str:
+    text = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    first = text.splitlines()[0].strip()
+    if first.startswith("#"):
+        for line in text.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                return line
+    return first or "0.0.0"
+
+
+def main() -> None:
+    if not (STANDALONE / "app.py").is_file():
+        raise SystemExit(f"Missing {STANDALONE} — run build_standalone.py first")
+    DIST.mkdir(parents=True, exist_ok=True)
+    ver = _version()
+    out = DIST / f"{ZIP_BASENAME}-{ver}.zip"
+    if out.exists():
+        out.unlink()
+
+    skip = {"__pycache__", ".pytest_cache", "venv", ".venv"}
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in STANDALONE.rglob("*"):
+            if not path.is_file() or set(path.parts) & skip:
+                continue
+            if "data" in path.parts and path.name != ".gitkeep":
+                continue
+            if "exports" in path.parts and path.name != ".gitkeep":
+                continue
+            arc = Path(APP_DIR_NAME) / path.relative_to(STANDALONE)
+            zf.write(path, arcname=str(arc))
+
+    print(f"Release asset: {out}")
+    print(f"Attach to GitHub Release v{ver}")
+
+
+if __name__ == "__main__":
+    main()

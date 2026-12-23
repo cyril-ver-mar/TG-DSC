@@ -1,0 +1,20 @@
+---
+description: Product decisions live in docs/DECISIONS.md — update when choices lock
+alwaysApply: true
+---
+
+# Project decisions
+
+Full text: `docs/DECISIONS.md`.  
+Plot UX: `docs/jumpstart/TASK_PLAYBOOKS/11_scientific_plots_ux.md`.
+
+- UI is Russian-only. No language switcher.
+- Layers: `ui → services → db → core → utils`. No Streamlit or SQL in `core`.
+- NETZSCH ASCII (`#FORMAT:NETZSCH5`) is the v1 input. Keep raw points; warn on coarse ΔT > 2 °C.
+- Enthalpy: ΔH = ∫(y − y_base) dt with time in seconds → J/g when heat flow is mW/mg.
+- Uncalibrated DTA (`Sensit. = 1.0`, SENSZERO): report µV·s/mg until the user supplies S or S(T).
+- Baseline / smoothing: Preview → Apply. Never auto-overwrite applied curves.
+- Plot export: Matplotlib Agg PNG/TIFF/SVG. Never Kaleido.
+- Packaging / standalone builds deferred until v1 stabilizes.
+- When the user locks a requirement, update DECISIONS (and this rule if it changes how code must be written).
+- Do not invent product rules — ask.

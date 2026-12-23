@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Build end-user standalone folder — customize CONFIG below, then copy to scripts/build_standalone.py.
+
+Usage:
+  python scripts/build_standalone.py
+"""
+
+from __future__ import annotations
+
+import shutil
+import stat
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# --- CONFIG (customize per project) ---------------------------------
+APP_DIR_NAME = "My-App"  # output: standalone/My-App/
+
+COPY_TREES = [
+    "pages",
+    "src",
+    # "fixtures",  # uncomment if demo/sample data ships with app
+]
+
+COPY_FILES = [
+    "app.py",
+    "launch.py",
+    "install.sh",
+    "install.bat",
+    "run.sh",
+    "run.bat",
+    "VERSION",
+    "GITHUB_REPO.example",
+]
+
+RUNTIME_DATA_DIRS = [
+    "data/projects",
+    "exports",
+]
+
+USER_README = """# My App
+
+Short description.
+
+## Install and run
+
+### macOS / Linux
+```bash
+./install.sh
+./run.sh
+```
+
+### Windows
+```bat
+install.bat
+run.bat
+```
+
+Browser: http://localhost:8501
+Requires Python 3.11.
+"""
+
+USER_GUIDE = """# My App — User guide
+
+## Install, run, typical workflow, troubleshooting
+
+(Fill in for your product — no developer architecture notes.)
+"""
+# --------------------------------------------------------------------
+
+OUT = ROOT / "standalone" / APP_DIR_NAME
+SKIP = {"__pycache__", ".pytest_cache", ".mypy_cache", ".DS_Store"}
+
+
+def _copy_tree(src: Path, dst: Path) -> None:
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*SKIP, "*.pyc"))
+
+
+def _chmod_exec(path: Path) -> None:
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def main() -> None:
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir(parents=True)
+
+    for rel in COPY_TREES:
+        src = ROOT / rel
+        if not src.exists():
+            raise SystemExit(f"Missing tree: {rel}")
+        _copy_tree(src, OUT / rel)
+
+    for rel in COPY_FILES:
+        src = ROOT / rel
+        if not src.exists():
+            raise SystemExit(f"Missing file: {rel}")
+        shutil.copy2(src, OUT / rel)
+
+    if (ROOT / "GITHUB_REPO").is_file():
+        shutil.copy2(ROOT / "GITHUB_REPO", OUT / "GITHUB_REPO")
+
+    lines = [
+        ln
+        for ln in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.strip().startswith("pytest")
+    ]
+    (OUT / "requirements.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    for script in ("install.sh", "run.sh"):
+        p = OUT / script
+        if p.is_file():
+            _chmod_exec(p)
+
+    docs = OUT / "docs"
+    docs.mkdir(parents=True, exist_ok=True)
+    (docs / "USER_GUIDE.md").write_text(USER_GUIDE, encoding="utf-8")
+    (OUT / "README.md").write_text(USER_README, encoding="utf-8")
+
+    st = OUT / ".streamlit"
+    st.mkdir(exist_ok=True)
+    cfg = ROOT / ".streamlit" / "config.toml"
+    if cfg.is_file():
+        shutil.copy2(cfg, st / "config.toml")
+
+    for rel in RUNTIME_DATA_DIRS:
+        (OUT / rel).mkdir(parents=True, exist_ok=True)
+        (OUT / rel / ".gitkeep").write_text("", encoding="utf-8")
+
+    (OUT / ".gitignore").write_text(
+        "venv/\n.streamlit/secrets.toml\ndata/*\n!data/**/.gitkeep\nexports/*\n!exports/.gitkeep\n",
+        encoding="utf-8",
+    )
+
+    bad: list[str] = []
+    for path in OUT.rglob("*"):
+        if not path.is_file() or any(p in SKIP for p in path.parts):
+            continue
+        if path.suffix.lower() not in {".py", ".md", ".txt", ".toml", ".sh", ".bat"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if "/Users/" in text or "C:\\Users\\" in text:
+            bad.append(str(path.relative_to(OUT)))
+    if bad:
+        raise SystemExit("Absolute user paths in standalone build:\n  " + "\n  ".join(bad))
+
+    print(f"Standalone build ready: {OUT}")
+
+
+if __name__ == "__main__":
+    main()

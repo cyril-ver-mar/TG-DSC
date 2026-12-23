@@ -1,0 +1,19 @@
+[theme]
+base = "light"
+primaryColor = "#1f4e79"
+backgroundColor = "#f7f5f1"
+secondaryBackgroundColor = "#ece7df"
+textColor = "#1c1917"
+font = "sans-serif"
+chartCategoricalColors = ["#1f4e79", "#b45309", "#0f766e", "#9f1239", "#365314", "#6b21a8", "#44403c"]
+
+[theme.sidebar]
+backgroundColor = "#efeae2"
+secondaryBackgroundColor = "#e4ddd2"
+textColor = "#1c1917"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
