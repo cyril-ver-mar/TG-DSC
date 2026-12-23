@@ -1,0 +1,15 @@
+---
+description: Ask once per finished development cycle whether to update the jumpstart kit
+alwaysApply: true
+---
+
+# Jumpstart harvest reminder
+
+When a development cycle is more or less done (a milestone, release or tag; a big feature merged; decisions settled; or the user says it is finished / "готово" / "заканчиваем" / "на сегодня всё"), ask **once for this cycle**, in Russian:
+
+> Обновить решения в папке джампстарта?
+
+- Check `docs/DECISIONS.md` (table "Джампстарт-кит"): if this cycle was already asked, do not ask again.
+- Never edit the kit before an explicit "yes". On yes, run skill `harvest-project-decisions`. On no / later, log it in DECISIONS and stay quiet until the next cycle.
+- Do not ask after small Q&A, tiny fixes or mid-task. Never ask more than once per cycle.
+- Kit location: `$JUMPSTART_KIT`, else `~/Programming/!Исходные файлы для начала нового проекта/kit`. If it is not reachable (cloud agent), say so and offer to prepare the proposal as a file in the repo instead.

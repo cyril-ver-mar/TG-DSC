@@ -1,0 +1,16 @@
+.DS_Store
+.idea/
+venv/
+.venv/
+.venv
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+data/
+exports/
+*.db
+*.log
+.ipynb_checkpoints/
+standalone/
+dist/
+*.bak

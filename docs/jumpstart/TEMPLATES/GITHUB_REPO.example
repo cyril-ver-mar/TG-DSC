@@ -1,0 +1,3 @@
+owner/name
+# Copy to GITHUB_REPO (one line) for optional in-app update checks.
+# Bootstrap override: export <YOURAPP>_GITHUB_REPO=owner/name
