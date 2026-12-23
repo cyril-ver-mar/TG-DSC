@@ -279,6 +279,87 @@ def perform_deconvolution(
         return None, None, None, f"{exc}\n{traceback.format_exc()}"
 
 
+def _stage_bounds_from_component(
+    x: np.ndarray,
+    comp: np.ndarray,
+    time_min: np.ndarray,
+    peak: pd.Series,
+    area_unit: str,
+) -> tuple[float, float, float]:
+    try:
+        analysis = analyze_dsc_peak(
+            x,
+            comp,
+            np.zeros_like(comp),
+            time_min if len(time_min) == len(x) else np.linspace(0, 1, len(x)),
+            exo_up=float(peak["height"]) >= 0,
+            area_unit=area_unit,
+        )
+        return analysis.t_onset_c, analysis.t_peak_c, analysis.t_endset_c
+    except Exception:
+        t_pk = float(peak["center"])
+        half = 0.5 * float(peak["fwhm"] or 10.0)
+        return t_pk - 2 * half, t_pk, t_pk + 2 * half
+
+
+def project_stages_across_curves(
+    stages: pd.DataFrame,
+    *,
+    temperature_c: np.ndarray,
+    mass_pct: np.ndarray,
+    time_min: np.ndarray,
+    dsc_signal: Optional[np.ndarray] = None,
+    dsc_baseline: Optional[np.ndarray] = None,
+    dtg_signal: Optional[np.ndarray] = None,
+    area_unit: str = "J/g",
+    source_channel: str = "dtg",
+) -> pd.DataFrame:
+    """Fill TG Δm and DSC/DTA ΔH for every stage using shared temperature bounds."""
+    rows = []
+    t = np.asarray(temperature_c, dtype=float)
+    for _, stage in stages.iterrows():
+        t_on = float(stage["t_onset_c"])
+        t_pk = float(stage["t_peak_c"])
+        t_end = float(stage["t_endset_c"])
+        t_lo, t_hi = (t_on, t_end) if t_on <= t_end else (t_end, t_on)
+        delta_m = mass_loss_in_window(t, mass_pct, t_lo, t_hi)
+        delta_h = None
+        if dsc_signal is not None:
+            mask = (t >= t_lo) & (t <= t_hi)
+            if np.count_nonzero(mask) >= 2:
+                y = np.asarray(dsc_signal, dtype=float)[mask]
+                if dsc_baseline is not None:
+                    y = y - np.asarray(dsc_baseline, dtype=float)[mask]
+                delta_h = float(np.trapezoid(y, np.asarray(time_min, dtype=float)[mask] * 60.0))
+        dtg_area = None
+        if dtg_signal is not None:
+            mask = (t >= t_lo) & (t <= t_hi)
+            if np.count_nonzero(mask) >= 2:
+                dtg_area = float(
+                    np.trapezoid(
+                        np.asarray(dtg_signal, dtype=float)[mask],
+                        t[mask],
+                    )
+                )
+        rows.append(
+            {
+                "stage": stage.get("stage"),
+                "t_onset_c": round(t_on, 3),
+                "t_peak_c": round(t_pk, 3),
+                "t_endset_c": round(t_end, 3),
+                "area": stage.get("area"),
+                "share_pct": stage.get("share_pct"),
+                "delta_m_pct": round(float(delta_m), 4),
+                "delta_h": None if delta_h is None else round(float(delta_h), 4),
+                "delta_h_unit": area_unit,
+                "dtg_area": None if dtg_area is None else round(float(dtg_area), 4),
+                "source_channel": source_channel,
+                "projected_to": "dsc" if source_channel == "dtg" else "dtg",
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def build_stages_table(
     peaks: pd.DataFrame,
     x: np.ndarray,
@@ -289,7 +370,9 @@ def build_stages_table(
     time_min: np.ndarray,
     dsc_signal: Optional[np.ndarray] = None,
     dsc_baseline: Optional[np.ndarray] = None,
+    dtg_signal: Optional[np.ndarray] = None,
     area_unit: str = "J/g",
+    source_channel: str = "dtg",
 ) -> pd.DataFrame:
     """Link each resolved stage to TG mass loss and DSC/DTA enthalpy."""
     rows = []
@@ -297,30 +380,7 @@ def build_stages_table(
     for i, peak in peaks.iterrows():
         prefix = f"p{int(i)}_"
         comp = np.asarray(components.get(prefix, np.zeros_like(x)), dtype=float)
-        try:
-            analysis = analyze_dsc_peak(
-                x,
-                comp,
-                np.zeros_like(comp),
-                time_min if len(time_min) == len(x) else np.linspace(0, 1, len(x)),
-                exo_up=float(peak["height"]) >= 0,
-                area_unit=area_unit,
-            )
-            t_on, t_pk, t_end = analysis.t_onset_c, analysis.t_peak_c, analysis.t_endset_c
-        except Exception:
-            t_pk = float(peak["center"])
-            half = 0.5 * float(peak["fwhm"] or 10.0)
-            t_on, t_end = t_pk - 2 * half, t_pk + 2 * half
-        t_lo, t_hi = (t_on, t_end) if t_on <= t_end else (t_end, t_on)
-        delta_m = mass_loss_in_window(temperature_c, mass_pct, t_lo, t_hi)
-        delta_h = None
-        if dsc_signal is not None:
-            mask = (temperature_c >= t_lo) & (temperature_c <= t_hi)
-            if np.count_nonzero(mask) >= 2:
-                y = np.asarray(dsc_signal, dtype=float)[mask]
-                if dsc_baseline is not None:
-                    y = y - np.asarray(dsc_baseline, dtype=float)[mask]
-                delta_h = float(np.trapezoid(y, np.asarray(time_min, dtype=float)[mask] * 60.0))
+        t_on, t_pk, t_end = _stage_bounds_from_component(x, comp, time_min, peak, area_unit)
         rows.append(
             {
                 "stage": peak["peak"],
@@ -329,9 +389,17 @@ def build_stages_table(
                 "t_endset_c": round(float(t_end), 3),
                 "area": peak["area"],
                 "share_pct": peak["area_percent"],
-                "delta_m_pct": round(float(delta_m), 4),
-                "delta_h": None if delta_h is None else round(float(delta_h), 4),
-                "delta_h_unit": area_unit,
             }
         )
-    return pd.DataFrame(rows)
+    base = pd.DataFrame(rows)
+    return project_stages_across_curves(
+        base,
+        temperature_c=temperature_c,
+        mass_pct=mass_pct,
+        time_min=time_min,
+        dsc_signal=dsc_signal,
+        dsc_baseline=dsc_baseline,
+        dtg_signal=dtg_signal,
+        area_unit=area_unit,
+        source_channel=source_channel,
+    )

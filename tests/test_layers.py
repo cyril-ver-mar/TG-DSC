@@ -26,3 +26,6 @@ def test_core_has_no_streamlit_or_sql():
     for path in CORE.glob("*.py"):
         found = _imports(path) & forbidden
         assert not found, f"{path.name} imports {found}"
+        text = path.read_text(encoding="utf-8")
+        assert "import streamlit" not in text
+        assert "sqlite3" not in text

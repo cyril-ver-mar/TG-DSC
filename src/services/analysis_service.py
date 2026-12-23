@@ -123,12 +123,20 @@ def run_dsc_integration(
     )
     peak.area = integral.area
     peak.area_unit = integral.unit
+    base_plot = apply_exo_orientation(
+        np.zeros_like(y) if baseline is None else baseline,
+        exo_up=exo_up,
+        file_exo_sign=curve.exo_sign,
+    )
     return {
         "peak": peak.to_dict(),
         "integral": integral.to_dict(),
         "calibrated": calibrated,
         "signal_unit": unit,
         "uncalibrated_dta": curve_is_uncalibrated(curve) and not calibrated,
+        "heat_flow": y,
+        "baseline": base_plot,
+        "temperature_c": np.asarray(curve.temperature_c, dtype=float),
     }
 
 

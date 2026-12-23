@@ -10,7 +10,7 @@ import streamlit as st
 from src.core.parser import NetzschParseError
 from src.services.import_service import import_netzsch_bytes
 from src.ui.components.plots import overlay_figure
-from src.ui.state import add_curves, curves
+from src.ui.state import add_curves, curves, working_curves
 from src.utils.i18n import t
 
 
@@ -82,7 +82,8 @@ overlay_ids = st.multiselect(
     format_func=lambda sid: next(c.sample_name for c in items if c.sample_id == sid),
 )
 st.session_state["overlay_ids"] = overlay_ids
-selected = [c for c in items if c.sample_id in overlay_ids]
+working = working_curves()
+selected = [c for c in working if c.sample_id in overlay_ids]
 if selected:
     fig = overlay_figure(selected, channel=channel or "tg", invert_x=bool(st.session_state.get("plot_invert_x")))
     st.plotly_chart(fig, alt="Сравнение выбранных кривых ТГ, ДТГ или ДСК")

@@ -36,6 +36,13 @@ class PeakAnalysis:
     right_inflection_c: float
     bound_left_c: float
     bound_right_c: float
+    left_inflection_y: float = 0.0
+    right_inflection_y: float = 0.0
+    left_slope: float = 0.0
+    right_slope: float = 0.0
+    onset_y: float = 0.0
+    endset_y: float = 0.0
+    peak_y: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -51,9 +58,31 @@ class TgStepResult:
     mass_before_pct: float
     mass_after_pct: float
     dtg_peak_c: Optional[float] = None
+    pre_slope: float = 0.0
+    pre_intercept: float = 0.0
+    post_slope: float = 0.0
+    post_intercept: float = 0.0
+    mid_slope: float = 0.0
+    mid_y: float = 0.0
+    onset_y: float = 0.0
+    endset_y: float = 0.0
+    bound_left_c: float = 0.0
+    bound_right_c: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+def tangent_segment(
+    x0: float,
+    y0: float,
+    slope: float,
+    x_left: float,
+    x_right: float,
+) -> Tuple[np.ndarray, np.ndarray]:
+    xs = np.array([float(x_left), float(x_right)], dtype=float)
+    ys = float(y0) + float(slope) * (xs - float(x0))
+    return xs, ys
 
 
 def _slice_bounds(
@@ -203,6 +232,13 @@ def analyze_dsc_peak(
     # baseline in residual space is ~0; intersect tangent with y=0
     t_onset = x_l - y_l / s_l if abs(s_l) > 1e-15 else float(t_w[0])
     t_endset = x_r - y_r / s_r if abs(s_r) > 1e-15 else float(t_w[-1])
+    y_left_abs = float(y_w[left_i])
+    y_right_abs = float(y_w[right_i])
+    slope_left_abs = float(np.gradient(y_w, t_w)[left_i])
+    slope_right_abs = float(np.gradient(y_w, t_w)[right_i])
+    onset_y = float(np.interp(t_onset, t_w, b_w))
+    endset_y = float(np.interp(t_endset, t_w, b_w))
+    peak_y = float(y_w[peak_i])
 
     area = integrate_vs_time(time_w, signal, None)
     return PeakAnalysis(
@@ -216,6 +252,13 @@ def analyze_dsc_peak(
         right_inflection_c=x_r,
         bound_left_c=float(t_w[0]),
         bound_right_c=float(t_w[-1]),
+        left_inflection_y=y_left_abs,
+        right_inflection_y=y_right_abs,
+        left_slope=slope_left_abs,
+        right_slope=slope_right_abs,
+        onset_y=onset_y,
+        endset_y=endset_y,
+        peak_y=peak_y,
     )
 
 
@@ -250,7 +293,7 @@ def analyze_tg_step(
     mid_i = int(np.argmin(dm_dt))
     x_m, y_m, s_m = _tangent_at(t_w, m_w, mid_i)
 
-    t_onset, _ = _line_intersection(
+    t_onset, y_onset = _line_intersection(
         float(t_w[0]),
         intercept_pre + slope_pre * float(t_w[0]),
         slope_pre,
@@ -258,7 +301,7 @@ def analyze_tg_step(
         y_m,
         s_m,
     )
-    t_endset, _ = _line_intersection(
+    t_endset, y_endset = _line_intersection(
         float(t_w[-1]),
         intercept_post + slope_post * float(t_w[-1]),
         slope_post,
@@ -283,6 +326,16 @@ def analyze_tg_step(
         mass_before_pct=mass_before,
         mass_after_pct=mass_after,
         dtg_peak_c=dtg_peak,
+        pre_slope=slope_pre,
+        pre_intercept=intercept_pre,
+        post_slope=slope_post,
+        post_intercept=intercept_post,
+        mid_slope=s_m,
+        mid_y=y_m,
+        onset_y=float(y_onset),
+        endset_y=float(y_endset),
+        bound_left_c=float(t_w[0]),
+        bound_right_c=float(t_w[-1]),
     )
 
 

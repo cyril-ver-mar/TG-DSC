@@ -31,6 +31,8 @@ SESSION_DEFAULTS: Dict[str, Any] = {
     "plot_invert_x": False,
     "viewer_ranges_initialized": False,
     "lang": "ru",
+    "preprocess_applied": {},
+    "preview_preprocess": None,
 }
 
 
@@ -56,7 +58,16 @@ def curves() -> list[ThermalCurve]:
     return list(st.session_state.get("curves") or [])
 
 
-def get_curve(sample_id: Optional[str] = None) -> Optional[ThermalCurve]:
+def working_curves() -> list[ThermalCurve]:
+    out: list[ThermalCurve] = []
+    for curve in curves():
+        working = get_curve(curve.sample_id)
+        if working is not None:
+            out.append(working)
+    return out
+
+
+def get_raw_curve(sample_id: Optional[str] = None) -> Optional[ThermalCurve]:
     sid = sample_id or st.session_state.get("active_id")
     for curve in curves():
         if curve.sample_id == sid:
@@ -65,12 +76,26 @@ def get_curve(sample_id: Optional[str] = None) -> Optional[ThermalCurve]:
     return items[0] if items else None
 
 
+def get_curve(sample_id: Optional[str] = None) -> Optional[ThermalCurve]:
+    raw = get_raw_curve(sample_id)
+    if raw is None:
+        return None
+    preview = st.session_state.get("preview_preprocess")
+    if preview and preview.get("sample_id") == raw.sample_id:
+        return ThermalCurve.from_serializable(preview["curve"])
+    applied = (st.session_state.get("preprocess_applied") or {}).get(raw.sample_id)
+    if applied:
+        return ThermalCurve.from_serializable(applied["curve"])
+    return raw
+
+
 def clear_transient_analysis() -> None:
     st.session_state["preview_baseline"] = None
     st.session_state["preview_smooth"] = None
     st.session_state["dsc_result"] = None
     st.session_state["tg_result"] = None
     st.session_state["fit_result"] = None
+    st.session_state["preview_preprocess"] = None
     st.session_state["viewer_ranges_initialized"] = False
 
 

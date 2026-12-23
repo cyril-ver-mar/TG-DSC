@@ -25,6 +25,7 @@ def run_fit(
     dsc_baseline: Optional[np.ndarray] = None,
     area_unit: str = "J/g",
     allow_negative: bool = False,
+    source_channel: str = "dtg",
 ) -> Dict[str, Any]:
     result, table, metrics, error = perform_deconvolution(
         curve.temperature_c,
@@ -48,7 +49,9 @@ def run_fit(
         time_min=curve.time_min,
         dsc_signal=dsc_signal,
         dsc_baseline=dsc_baseline,
+        dtg_signal=curve.dtg_per_min,
         area_unit=area_unit,
+        source_channel=source_channel,
     )
     serial_metrics = {
         k: v

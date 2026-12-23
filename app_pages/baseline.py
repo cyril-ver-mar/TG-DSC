@@ -9,9 +9,10 @@ import streamlit as st
 
 from src.core.models import BASELINE_METHODS, BaselineSettings
 from src.services.analysis_service import channel_xy, preview_baseline, preview_smooth, suggested_windows
+from src.services.preprocess_service import preview_preprocess
 from src.ui.components.help import labeled_help
 from src.ui.components.plots import workspace_figure
-from src.ui.state import applied_baseline, get_curve, set_applied_baseline
+from src.ui.state import applied_baseline, curves, get_curve, get_raw_curve, set_applied_baseline
 from src.utils.i18n import t
 
 
@@ -31,7 +32,11 @@ preview_base = None
 corrected = None
 channel_guess = st.session_state.get("baseline_channel_widget") or "dsc"
 applied = applied_baseline(curve.sample_id, channel_guess)
-if preview and preview.get("sample_id") == curve.sample_id:
+preview_proc = st.session_state.get("preview_preprocess")
+raw_for_caption = get_raw_curve()
+if preview_proc and raw_for_caption and preview_proc.get("sample_id") == raw_for_caption.sample_id:
+    st.caption("Показан предпросмотр обработки холостого опыта / нормировки. Нажмите «Применить обработку».")
+elif preview and preview.get("sample_id") == curve.sample_id:
     preview_corr = preview.get("corrected")
     preview_base = preview.get("baseline")
     st.caption(t("preview_caption"))
@@ -50,6 +55,71 @@ fig = workspace_figure(
     preview=preview_corr,
 )
 st.plotly_chart(fig, alt="Предпросмотр базовой линии на кривой активного образца")
+
+raw = get_raw_curve()
+with st.expander("Холостой опыт и нормировка массы", expanded=False):
+    st.caption(
+        "Предпросмотр не меняет исходный файл. Применение записывает обработанную кривую только в текущую сессию."
+    )
+    others = [c for c in curves() if raw is not None and c.sample_id != raw.sample_id]
+    blank_id = None
+    if others:
+        blank_id = st.selectbox(
+            "Файл холостого опыта",
+            options=["—"] + [c.sample_id for c in others],
+            format_func=lambda sid: "не выбран" if sid == "—" else next(c.sample_name for c in others if c.sample_id == sid),
+        )
+    else:
+        st.info("Чтобы вычесть холостой опыт, загрузите второй файл NETZSCH.")
+    subtract_tg = st.checkbox("Вычитать ТГ холостого опыта", value=True)
+    subtract_heat = st.checkbox("Вычитать ДСК/ДТА холостого опыта", value=False)
+    normalize = st.checkbox("Нормировать массу к 100 %", value=False)
+    t_ref = st.number_input(
+        "Опорная температура нормировки, °C",
+        value=float(curve.temperature_c.min()),
+        min_value=float(curve.temperature_c.min()),
+        max_value=float(curve.temperature_c.max()),
+    )
+    bprev, bapply, bclear = st.columns(3)
+    if bprev.button("Предпросмотр обработки"):
+        blank = None if not blank_id or blank_id == "—" else next(c for c in others if c.sample_id == blank_id)
+        try:
+            preview_payload = preview_preprocess(
+                raw,
+                blank=blank,
+                subtract_tg=bool(subtract_tg and blank is not None),
+                subtract_heat=bool(subtract_heat and blank is not None),
+                normalize_mass=bool(normalize),
+                t_ref_c=float(t_ref),
+            )
+            st.session_state["preview_preprocess"] = preview_payload
+            st.rerun()
+        except Exception as exc:  # noqa: BLE001
+            st.error(str(exc))
+    if bapply.button("Применить обработку"):
+        current = st.session_state.get("preview_preprocess")
+        if not current or current.get("sample_id") != raw.sample_id:
+            blank = None if not blank_id or blank_id == "—" else next(c for c in others if c.sample_id == blank_id)
+            current = preview_preprocess(
+                raw,
+                blank=blank,
+                subtract_tg=bool(subtract_tg and blank is not None),
+                subtract_heat=bool(subtract_heat and blank is not None),
+                normalize_mass=bool(normalize),
+                t_ref_c=float(t_ref),
+            )
+        store = dict(st.session_state.get("preprocess_applied") or {})
+        store[raw.sample_id] = current
+        st.session_state["preprocess_applied"] = store
+        st.session_state["preview_preprocess"] = None
+        st.session_state["flash_success"] = "Обработка применена."
+        st.rerun()
+    if bclear.button("Сбросить обработку"):
+        store = dict(st.session_state.get("preprocess_applied") or {})
+        store.pop(raw.sample_id, None)
+        st.session_state["preprocess_applied"] = store
+        st.session_state["preview_preprocess"] = None
+        st.rerun()
 
 windows = suggested_windows(curve)
 with st.expander("Сглаживание и базовая линия", expanded=False):

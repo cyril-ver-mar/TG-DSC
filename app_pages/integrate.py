@@ -10,6 +10,7 @@ import streamlit as st
 
 from src.core.calibration import is_uncalibrated_dta
 from src.services.analysis_service import run_dsc_integration, run_tg_step
+from src.services.plot_export import ext_for, figure_bytes, mime_for
 from src.ui.components.help import labeled_help
 from src.ui.components.plots import workspace_figure
 from src.ui.state import applied_baseline, get_curve
@@ -26,20 +27,17 @@ dsc_applied = applied_baseline(curve.sample_id, "dsc")
 baseline = None if dsc_applied is None else np.asarray(dsc_applied["baseline"], dtype=float)
 result = st.session_state.get("dsc_result")
 tg_result = st.session_state.get("tg_result")
-vlines = []
-if result and result.get("sample_id") == curve.sample_id:
-    peak = result["peak"]
-    vlines = [peak["t_onset_c"], peak["t_peak_c"], peak["t_endset_c"]]
-if tg_result and tg_result.get("sample_id") == curve.sample_id:
-    vlines.extend([tg_result["t_onset_c"], tg_result["t_endset_c"]])
+dsc_diag = result if result and result.get("sample_id") == curve.sample_id else None
+tg_diag = tg_result if tg_result and tg_result.get("sample_id") == curve.sample_id else None
 
 fig = workspace_figure(
     curve,
     invert_x=bool(st.session_state.get("plot_invert_x")),
-    baseline=baseline,
-    vlines=vlines,
+    baseline=None if dsc_diag is None else dsc_diag.get("baseline", baseline),
+    dsc_diag=dsc_diag,
+    tg_diag=tg_diag,
 )
-st.plotly_chart(fig, alt="Кривые с границами интегрирования пика ДСК и ступени ТГ")
+st.plotly_chart(fig, alt="Диагностика интегрирования: касательные, онсет, эндсет и площадь пика")
 
 if is_uncalibrated_dta(curve):
     st.warning(
@@ -93,6 +91,48 @@ with st.expander("Параметры интегрирования", expanded=Fal
         step["sample_id"] = curve.sample_id
         st.session_state["tg_result"] = step
         st.rerun()
+
+    st.markdown("**Экспорт диагностического рисунка**")
+    fmt = st.selectbox("Формат", options=["png", "tif", "svg"], format_func=str.upper, key="integ_export_fmt")
+    dpi = st.selectbox("DPI", options=[300, 600], key="integ_export_dpi")
+    if st.button("Подготовить рисунок интегрирования"):
+        traces = [
+            {"x": curve.temperature_c, "y": curve.heat_flow, "name": "ДСК/ДТА", "color": "#b45309"},
+            {"x": curve.temperature_c, "y": curve.mass_pct, "name": "ТГ", "color": "#1f4e79"},
+        ]
+        diagnostics = None
+        if dsc_diag:
+            diagnostics = {
+                "kind": "dsc",
+                "peak": dsc_diag.get("peak"),
+                "integral": dsc_diag.get("integral"),
+                "temperature_c": curve.temperature_c,
+                "heat_flow": dsc_diag.get("heat_flow", curve.heat_flow),
+                "baseline": dsc_diag.get("baseline"),
+            }
+        elif tg_diag:
+            diagnostics = {"kind": "tg", "step": tg_diag}
+        data = figure_bytes(
+            traces,
+            fmt=fmt,  # type: ignore[arg-type]
+            ylabel="Сигнал",
+            title=curve.sample_name,
+            dpi=int(dpi),
+            invert_x=bool(st.session_state.get("plot_invert_x")),
+            diagnostics=diagnostics,
+        )
+        st.session_state["integ_export_bytes"] = data
+        st.session_state["integ_export_fmt_now"] = fmt
+        st.success(t("export_ready", n=len(data)))
+    payload = st.session_state.get("integ_export_bytes")
+    if payload:
+        fmt_now = st.session_state.get("integ_export_fmt_now") or "png"
+        st.download_button(
+            t("export_download"),
+            data=payload,
+            file_name=f"{curve.sample_id}_integration.{ext_for(fmt_now)}",
+            mime=mime_for(fmt_now),
+        )
 
 result = st.session_state.get("dsc_result")
 if result and result.get("sample_id") == curve.sample_id:
